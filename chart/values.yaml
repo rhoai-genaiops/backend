@@ -1,8 +1,8 @@
-MLFLOW_TRACKING_URI: "https://mlflow.redhat-ods-applications.svc.cluster.local:8443"
+MLFLOW_TRACKING_URI: "https://mlflow.redhat-ods-applications.svc.cluster.local:8443/mlflow"
 
 summarization:
   enabled: true
-  endpoint: "http://llama-32-predictor:80/v1"
+  endpoint: "https://llama-32-kserve-workload-svc.ai501.svc.cluster.local:8000/v1"
   model: llama32
   temperature: 0.9
   max_tokens: 4096
@@ -10,7 +10,7 @@ summarization:
 
 socratic-tutor:
   enabled: false
-  endpoint: "http://llama-32-predictor:80/v1"
+  endpoint: "https://llama-32-kserve-workload-svc.ai501.svc.cluster.local:8000/v1"
   model: llama32
   temperature: 0.9
   max_tokens: 1500

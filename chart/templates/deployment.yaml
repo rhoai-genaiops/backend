@@ -31,10 +31,19 @@ spec:
               value: "{{ .Values.MLFLOW_TRACKING_URI }}"
             - name: MLFLOW_TRACKING_INSECURE_TLS
               value: "true"
+            # Trust the OpenShift service CA for HTTPS calls to in-cluster model endpoints
+            - name: SSL_CERT_FILE
+              value: /etc/pki/service-ca/service-ca.crt
           volumeMounts:
             - mountPath: /canopy
               name: canopy-config
+            - mountPath: /etc/pki/service-ca
+              name: service-ca
+              readOnly: true
       volumes:
+        - name: service-ca
+          configMap:
+            name: canopy-backend-service-ca
         - configMap:
             defaultMode: 420
             items:

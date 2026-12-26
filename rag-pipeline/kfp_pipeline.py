@@ -136,7 +136,7 @@ def docling_setup_component(
     return SetupOutput(setup_config=setup_config)
 
 # =============================================================================
-# COMPONENT 2: MINIO LIST AND DOWNLOAD ALL DOCUMENTS
+# COMPONENT 2: S3 LIST AND DOWNLOAD ALL DOCUMENTS
 # =============================================================================
 
 @component(
@@ -145,11 +145,11 @@ def docling_setup_component(
         'boto3==1.34.103'
     ]
 )
-def download_all_from_minio_component(
+def download_all_from_s3_component(
     bucket_name: str
-) -> NamedTuple("MinIODownloadAllOutput", [("downloaded_files", List[str]), ("original_keys", List[str]), ("file_count", int)]):
+) -> NamedTuple("S3DownloadAllOutput", [("downloaded_files", List[str]), ("original_keys", List[str]), ("file_count", int)]):
     """
-    List and download all documents from a MinIO bucket.
+    List and download all documents from a S3 bucket.
 
     Args:
         bucket_name: Name of the bucket containing documents
@@ -157,30 +157,30 @@ def download_all_from_minio_component(
     Returns:
         NamedTuple containing:
         - downloaded_files: List of local file paths
-        - original_keys: List of original MinIO object keys (preserves special characters)
+        - original_keys: List of original S3 object keys (preserves special characters)
         - file_count: Number of successfully downloaded files
 
     Environment Variables (from Kubernetes secret):
-        AWS_S3_ENDPOINT: MinIO server endpoint URL
-        AWS_ACCESS_KEY_ID: MinIO access key
-        AWS_SECRET_ACCESS_KEY: MinIO secret key
+        AWS_S3_ENDPOINT: S3 endpoint URL
+        AWS_ACCESS_KEY_ID: S3 access key
+        AWS_SECRET_ACCESS_KEY: S3 secret key
     """
     import boto3
     from collections import namedtuple
     import os
 
-    print("Listing and Downloading All Documents from MinIO")
+    print("Listing and Downloading All Documents from S3")
     print("=" * 60)
 
-    # Read MinIO credentials from environment variables
-    minio_endpoint = os.environ.get('AWS_S3_ENDPOINT')
+    # Read S3 credentials from environment variables
+    s3_endpoint = os.environ.get('AWS_S3_ENDPOINT')
     access_key = os.environ.get('AWS_ACCESS_KEY_ID')
     secret_key = os.environ.get('AWS_SECRET_ACCESS_KEY')
 
-    if not all([minio_endpoint, access_key, secret_key]):
-        raise Exception("Missing MinIO credentials in environment variables. Expected: AWS_S3_ENDPOINT, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY")
+    if not all([s3_endpoint, access_key, secret_key]):
+        raise Exception("Missing S3 credentials in environment variables. Expected: AWS_S3_ENDPOINT, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY")
 
-    print(f"MinIO Endpoint: {minio_endpoint}")
+    print(f"S3 Endpoint: {s3_endpoint}")
     print(f"Bucket: {bucket_name}")
 
     # Create shared volume directory if it doesn't exist
@@ -188,10 +188,10 @@ def download_all_from_minio_component(
     os.makedirs(shared_volume_path, exist_ok=True)
 
     try:
-        # Initialize MinIO client using boto3
+        # Initialize S3 client using boto3
         s3_client = boto3.client(
             's3',
-            endpoint_url=minio_endpoint,
+            endpoint_url=s3_endpoint,
             aws_access_key_id=access_key,
             aws_secret_access_key=secret_key,
             verify=False  # For self-signed certificates
@@ -204,8 +204,8 @@ def download_all_from_minio_component(
 
         if 'Contents' not in response or len(response['Contents']) == 0:
             print(f"No objects found in bucket '{bucket_name}'")
-            MinIODownloadAllOutput = namedtuple("MinIODownloadAllOutput", ["downloaded_files", "original_keys", "file_count"])
-            return MinIODownloadAllOutput(downloaded_files=[], original_keys=[], file_count=0)
+            S3DownloadAllOutput = namedtuple("S3DownloadAllOutput", ["downloaded_files", "original_keys", "file_count"])
+            return S3DownloadAllOutput(downloaded_files=[], original_keys=[], file_count=0)
 
         objects = response['Contents']
         print(f"Found {len(objects)} objects in bucket")
@@ -255,17 +255,17 @@ def download_all_from_minio_component(
             print(f"    - {orig_key} -> {file_path}")
         print("=" * 60)
 
-        MinIODownloadAllOutput = namedtuple("MinIODownloadAllOutput", ["downloaded_files", "original_keys", "file_count"])
-        return MinIODownloadAllOutput(
+        S3DownloadAllOutput = namedtuple("S3DownloadAllOutput", ["downloaded_files", "original_keys", "file_count"])
+        return S3DownloadAllOutput(
             downloaded_files=downloaded_files,
             original_keys=original_keys,
             file_count=len(downloaded_files)
         )
 
     except Exception as e:
-        error_msg = f"Failed to list/download documents from MinIO: {e}"
+        error_msg = f"Failed to list/download documents from S3: {e}"
         print(error_msg)
-        print("Check MinIO credentials and bucket name")
+        print("Check S3 credentials and bucket name")
         raise Exception(error_msg)
 
 # =============================================================================
@@ -290,7 +290,7 @@ def batch_docling_processing_component(
     Args:
         setup_config: Configuration from docling_setup_component
         downloaded_files: List of local file paths to process
-        original_keys: List of original MinIO object keys (with special characters preserved)
+        original_keys: List of original S3 object keys (with special characters preserved)
         file_count: Number of files to process
 
     Returns:
@@ -650,9 +650,9 @@ def batch_document_ingestion_component(
     Args:
         setup_config: Configuration from docling_setup_component
         processed_files: List of paths to files containing processed content
-        original_keys: List of original MinIO object keys (preserves special characters like "Syllabus (4-year).pdf")
+        original_keys: List of original S3 object keys (preserves special characters like "Syllabus (4-year).pdf")
         processed_count: Number of processed files
-        bucket_name: MinIO bucket name (used for source identification)
+        bucket_name: S3 bucket name (used for source identification)
         vector_db_status: Status from vector_database_component
         vector_db_ids: List of vector database IDs to ingest into
 
@@ -878,8 +878,8 @@ def pipeline_completion_component(
     description="Advanced RAG pipeline with Docling document intelligence for complex academic content processing"
 )
 def document_intelligence_rag_pipeline(
-    minio_secret_name: str,
-    minio_bucket_name: str,
+    s3_secret_name: str,
+    s3_bucket_name: str,
     embedding_model: str,
     embedding_dimension: int,
     chunk_size_tokens: int,
@@ -895,33 +895,33 @@ def document_intelligence_rag_pipeline(
     test_vector_db_alias: Optional[str] = None
 ):
     """
-    Comprehensive Batch Document Intelligence RAG Pipeline with MinIO Integration
+    Comprehensive Batch Document Intelligence RAG Pipeline with S3 Integration
 
     Pipeline Stages:
     1. Setup: Initialize LlamaStack client and document intelligence configuration (Test & Prod)
-    2. Batch Download: Download ALL documents from MinIO bucket using credentials from secret
+    2. Batch Download: Download ALL documents from S3 bucket using credentials from secret
     3. Batch Processing: Process all downloaded documents using Docling's advanced analysis
     4. Vector Database: Create and register vector databases (Test & Prod)
     5. Batch Ingestion: Ingest ALL processed documents with enhanced metadata (Test & Prod)
 
-    MinIO Batch Integration:
+    S3 Batch Integration:
     - ALL documents in the bucket are automatically downloaded
     - No need to specify individual file names
-    - MinIO credentials (endpoint, access_key, secret_key) are retrieved from Kubernetes secret
+    - S3 credentials (endpoint, access_key, secret_key) are retrieved from Kubernetes secret
     - Secret name is configurable via pipeline parameter
     - Credentials are injected as environment variables into the download component
 
     Batch Processing Features:
-    - Downloads all files from specified MinIO bucket
+    - Downloads all files from specified S3 bucket
     - Processes each document through Docling in sequence
     - Ingests all processed documents into vector database
     - Handles failures gracefully - continues with remaining documents
     - Provides comprehensive summary of processing results
 
     Args:
-        minio_secret_name: Name of Kubernetes secret containing MinIO credentials
+        s3_secret_name: Name of Kubernetes secret containing S3 credentials
                           Secret must have keys: AWS_S3_ENDPOINT, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY
-        minio_bucket_name: MinIO bucket name containing ALL documents to process
+        s3_bucket_name: S3 bucket name containing ALL documents to process
         embedding_model: Sentence transformer model for text embeddings
         embedding_dimension: Vector dimensions (must match the embedding model)
         chunk_size_tokens: Optimal chunk size for academic content processing
@@ -974,9 +974,9 @@ def document_intelligence_rag_pipeline(
         vector_db_id=vector_db_id
     )
 
-    # STAGE 2: Batch Download - Download ALL documents from MinIO bucket
-    download_task = download_all_from_minio_component(
-        bucket_name=minio_bucket_name
+    # STAGE 2: Batch Download - Download ALL documents from S3 bucket
+    download_task = download_all_from_s3_component(
+        bucket_name=s3_bucket_name
     )
     # Mount PVC for storing downloaded files
     kubernetes.mount_pvc(
@@ -984,10 +984,10 @@ def document_intelligence_rag_pipeline(
         pvc_name=pvc_name,
         mount_path='/shared-data',
     )
-    # Inject MinIO credentials from Kubernetes secret as environment variables
+    # Inject S3 credentials from Kubernetes secret as environment variables
     kubernetes.use_secret_as_env(
         download_task,
-        secret_name=minio_secret_name,
+        secret_name=s3_secret_name,
         secret_key_to_env={
             'AWS_S3_ENDPOINT': 'AWS_S3_ENDPOINT',
             'AWS_ACCESS_KEY_ID': 'AWS_ACCESS_KEY_ID',
@@ -1029,7 +1029,7 @@ def document_intelligence_rag_pipeline(
         processed_files=processing_task.outputs["processed_files"],
         original_keys=processing_task.outputs["original_keys"],
         processed_count=processing_task.outputs["processed_count"],
-        bucket_name=minio_bucket_name,
+        bucket_name=s3_bucket_name,
         vector_db_status=vector_db_task.outputs["vector_db_status"],
         vector_db_ids=vector_db_task.outputs["vector_db_ids"]
     )
@@ -1048,7 +1048,7 @@ def document_intelligence_rag_pipeline(
         processed_files=processing_task.outputs["processed_files"],
         original_keys=processing_task.outputs["original_keys"],
         processed_count=processing_task.outputs["processed_count"],
-        bucket_name=minio_bucket_name,
+        bucket_name=s3_bucket_name,
         vector_db_status=vector_db_task_prod.outputs["vector_db_status"],
         vector_db_ids=vector_db_task_prod.outputs["vector_db_ids"]
     )
@@ -1080,8 +1080,8 @@ if __name__ == '__main__':
     # === Pipeline Configuration ===
     # Configure the pipeline with document intelligence optimized parameters
     arguments = {
-        "minio_secret_name": "documents", 
-        "minio_bucket_name": "documents",  
+        "s3_secret_name": "documents", 
+        "s3_bucket_name": "documents",  
         "embedding_model": "sentence-transformers/nomic-ai/nomic-embed-text-v1.5",
         "embedding_dimension": 768,
         "chunk_size_tokens": 512,
@@ -1137,8 +1137,8 @@ if __name__ == '__main__':
         print("=" * 60)
         print("BATCH DOCUMENT INTELLIGENCE RAG PIPELINE SUBMITTED")
         print("=" * 60)
-        print(f"MinIO Bucket: {arguments['minio_bucket_name']} (ALL files will be processed)")
-        print(f"Secret Name: {arguments['minio_secret_name']}")
+        print(f"S3 Bucket: {arguments['s3_bucket_name']} (ALL files will be processed)")
+        print(f"Secret Name: {arguments['s3_secret_name']}")
         print(f"Experiment: document-intelligence-rag")
         print(f"Model: sentence-transformers/nomic-ai/nomic-embed-text-v1.5 (768D)")
         print(f"Chunk Size: {arguments['chunk_size_tokens']} tokens")
